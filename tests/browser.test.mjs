@@ -142,7 +142,8 @@ try {
   page = await browser.newPage({ viewport: { width: 1600, height: 960 } });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+  // Chrome asks every server for /favicon.ico; that 404 says nothing about the plugin.
+  page.on('console', (message) => { if (message.type() === 'error' && !/\/favicon\.ico$/.test(message.location()?.url || '')) errors.push(message.text()); });
 
   // ---- off after loading, nothing imported; on from the Analysis menu --------------------------------
   await open('OCT_IND');
