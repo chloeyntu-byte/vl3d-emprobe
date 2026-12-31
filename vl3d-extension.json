@@ -1,0 +1,19 @@
+{
+  "id": "emprobe",
+  "name": "EMprobe",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "minViewerVersion": "1.3.0",
+  "entry": "web/plugin.js",
+  "description": "Magnetic field range, three-dimensional skin depth and keep-out check around inductors and transformers (quick estimate, computed in the browser).",
+  "activation": "lazy",
+  "modes": [
+    {
+      "id": "emprobe",
+      "title": "EMprobe: field & skin depth",
+      "description": "Magnetic field range, 3-D skin depth and keep-out check around inductors and transformers",
+      "order": 20,
+      "requires": { "layout": true }
+    }
+  ]
+}
