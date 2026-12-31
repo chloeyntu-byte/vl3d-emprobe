@@ -249,7 +249,13 @@ export function buildPanel(session, body) {
   const subLines = new Map(); // coil key -> its line of numbers
   function coilFacts(coil) {
     const drive = session.drive.get(coil.key); const summary = session.summary(coil); const ratio = session.skinRatios?.get(coil.key);
-    return [summary ? `${(summary.inductanceH * 1e9).toFixed(3)} nH` : '', summary ? `Rdc ${summary.resistanceOhm.toFixed(2)} Ω` : '', summary && ratio?.rdcOhm > 0 ? `Rac/Rdc ${ratio.ratio.toFixed(2)} at ${formatFrequency(s.frequencyHz)}` : '', drive.enabled ? formatCurrent(drive.currentA) : 'off'].filter(Boolean).join(' · ');
+    return [summary ? `${(summary.inductanceH * 1e9).toFixed(3)} nH` : '', summary ? `Rdc ${summary.resistanceOhm.toFixed(2)} Ω${summary.viaOhm > 0.05 * summary.resistanceOhm ? ` (vias ${summary.viaOhm.toFixed(2)})` : ''}` : '', summary && ratio?.rdcOhm > 0 ? `Rac/Rdc ${ratio.ratio.toFixed(2)} at ${formatFrequency(s.frequencyHz)}` : '', drive.enabled ? formatCurrent(drive.currentA) : 'off'].filter(Boolean).join(' · ');
+  }
+  // Where the vias' part of Rdc comes from.
+  function viaHint(coil) {
+    const summary = session.summary(coil); const cuts = summary ? session.cutsOf(coil) : [];
+    if (!cuts.length) return '';
+    return `Rdc includes the vias: ${summary.viaOhm.toFixed(2)} Ω. ${cuts.map((c) => `${c.name} ${+c.ohm.toPrecision(3)} Ω per cut${c.assumed ? ' (assumed)' : ''}`).join(', ')}. Technology window, vias.`;
   }
   function renderDevices() {
     const opened = new Set([...devices.querySelectorAll('details[open]')].map((node) => node.dataset.coil));
@@ -271,7 +277,7 @@ export function buildPanel(session, body) {
     const drive = session.drive.get(coil.key);
     const enable = el('input', { type: 'checkbox', 'aria-label': `Use ${coil.label}`, onclick: (event) => event.stopPropagation(), onchange: () => session.setDrive(coil, { enabled: enable.checked }) });
     enable.checked = !!drive.enabled;
-    const sub = el('span', { class: 'sub', text: coilFacts(coil) });
+    const sub = el('span', { class: 'sub', text: coilFacts(coil), title: viaHint(coil) });
     subLines.set(coil.key, sub);
     const node = el('details', { class: 'empr-coil', 'data-coil': coil.key, open },
       el('summary', { title: `${coil.path || coil.label}\n${coil.source}${coil.portsGuessed ? ', ports guessed' : ''}` }, enable, el('span', { class: 'name', text: coil.label.split('/').slice(-2).join('/') }), kit.badge(coil.kind === 'transformer' ? 'winding' : 'inductor', { kind: 'info' }), sub));
@@ -356,7 +362,7 @@ export function buildPanel(session, body) {
     },
     refreshSkin() {
       syncFrequency(); renderSkin();
-      for (const coil of session.coils || []) { const line = subLines.get(coil.key); if (line) line.textContent = coilFacts(coil); }
+      for (const coil of session.coils || []) { const line = subLines.get(coil.key); if (line) { line.textContent = coilFacts(coil); line.title = viaHint(coil); } }
     },
     refreshReadout() { sync(); renderFacts(); },
     refreshKeepOut(force = false) { renderKeepOut(force); },

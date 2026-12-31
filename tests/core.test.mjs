@@ -196,6 +196,20 @@ function ringShape(R, w, gapDeg = 4, segments = 256) {
   assert.deepEqual(region.bbox, { min: [-50, -50], max: [150, 150] });
 }
 
+// Vias: a cut has the resistance the technology gives it, not that of a block of metal.
+{
+  const layers = [{ name: 'LO', semantic: 'metal', zBottomUm: 0, zTopUm: 1 }, { name: 'CUT', semantic: 'via', zBottomUm: 1, zTopUm: 2, lowerLayer: 'LO', upperLayer: 'HI', electrical: { resistancePerCutOhm: 3 } }, { name: 'HI', semantic: 'metal', zBottomUm: 2, zTopUm: 3 }];
+  const box = (layer, x0, y0, x1, y1) => ({ layer, bbox: { min: [x0, y0], max: [x1, y1] }, footprints: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]] });
+  // two cuts join the lines, the third lands on one of them only and carries nothing
+  const shapes = [box('LO', 0, 0, 60, 10), box('HI', 50, 0, 110, 10), box('CUT', 52, 2, 54, 4), box('CUT', 52, 6, 54, 8), box('CUT', 20, 2, 22, 4)];
+  const ports = [{ layer: 'LO', bbox: { min: [0, 0], max: [0.5, 10] } }, { layer: 'HI', bbox: { min: [109.5, 0], max: [110, 10] } }];
+  const solve = (ohm) => em.analyzeCoil(shapes, layers.map((l) => (l.name === 'CUT' ? { ...l, electrical: ohm ? { resistancePerCutOhm: ohm } : {} } : l)), ports, { targetUnknowns: 8000, computeInductance: false });
+  const three = solve(3); const nine = solve(9);
+  record('two cuts of 3 ohm in parallel (ohm)', three.viaOhm, 1.5, 0.01);
+  record('three times the resistance per cut (ohm)', nine.resistanceOhm - three.resistanceOhm, 3, 0.01);
+  assert.ok(three.resistanceOhm > three.viaOhm && solve(null).viaOhm < 0.02, 'without a value the cut is a block of metal');
+}
+
 for (const row of results) {
   console.log(`  ${row.name.padEnd(52)} ${row.value.toExponential(4)}  ref ${row.reference.toExponential(4)}  error ${(row.error * 100).toFixed(2)}%`);
 }

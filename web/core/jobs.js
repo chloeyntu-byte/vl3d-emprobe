@@ -15,7 +15,7 @@ const JOBS = {
   analyze({ shapes, layers, ports, options }, progress) {
     const r = analyzeCoil(shapes, layers, ports, { ...options, onProgress: progress });
     const summary = {
-      resistanceOhm: r.resistanceOhm, inductanceH: r.inductanceH, unknowns: r.unknowns, cellUm: r.cellUm,
+      resistanceOhm: r.resistanceOhm, viaOhm: r.viaOhm, inductanceH: r.inductanceH, unknowns: r.unknowns, cellUm: r.cellUm,
       iterations: r.iterations, residual: r.residual, elementCount: r.elements.length / 7, timingsMs: r.timingsMs,
     };
     return [{ elements: r.elements, cells: r.cells, summary }, [r.elements.buffer, r.cells.buffer]];

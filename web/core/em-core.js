@@ -371,7 +371,8 @@ export function buildConductorGrid(shapes, layers, { h, margin = 1 } = {}) {
       }
     }
   });
-  // Vias: every cut contributes sigma*area/t, spread over the cells it covers.
+  // Vias: every cut has the resistance the technology gives one cut (contact and liner included), spread over
+  // the cells it covers; without one sigma*area/t of the bulk metal.
   const viaPairs = new Map();
   const viaLinks = [];
   for (const shape of shapes) {
@@ -389,14 +390,14 @@ export function buildConductorGrid(shapes, layers, { h, margin = 1 } = {}) {
       const j = Math.min(ny - 1, Math.max(0, Math.floor((0.5 * (b.min[1] + b.max[1]) - y0) / cell)));
       covered.push(j * nx + i);
     }
-    const conductivity = layerConductivity(layer);
+    const joined = covered.filter((c) => lower.mask[c] >= 0 && upper.mask[c] >= 0);
+    const perCutOhm = Number(layer.electrical?.resistancePerCutOhm);
     const tVia = Math.max(1e-3, Math.abs(lower.zMidUm - upper.zMidUm) - 0.5 * (lower.tUm + upper.tUm)) || layerThicknessUm(layer) || 0.5;
-    const total = conductivity.sigma * shapeArea(shape) * 1e-6 / tVia;
-    const per = total / covered.length;
-    for (const c of covered) {
+    const total = perCutOhm > 0 ? 1 / perCutOhm : layerConductivity(layer).sigma * shapeArea(shape) * 1e-6 / tVia;
+    const per = total / joined.length;
+    for (const c of joined) {
       const a = lower.mask[c];
       const b = upper.mask[c];
-      if (a < 0 || b < 0) continue;
       const key = a * 4294967296 + b;
       viaPairs.set(key, (viaPairs.get(key) || 0) + per);
     }
@@ -405,7 +406,7 @@ export function buildConductorGrid(shapes, layers, { h, margin = 1 } = {}) {
     const a = Math.floor(key / 4294967296);
     const b = key - a * 4294967296;
     edgesI.push(a); edgesJ.push(b); edgesG.push(g);
-    viaLinks.push([a, b]);
+    viaLinks.push([a, b, g]);
   }
   // CSR (symmetric).
   const degree = new Int32Array(n + 1);
@@ -1132,13 +1133,16 @@ export function analyzeCoil(shapes, layers, ports, {
   if (!a.length || !b.length) throw Object.assign(new Error('Ports do not touch the conductor'), { code: 'EM-PORTS' });
   const solution = solvePotential(net, a, b, { tolerance, onProgress: (f) => onProgress(0.15 + 0.5 * f) });
   const t2 = nowMs();
+  // The part of the resistance that sits in the cuts, by the power lost there.
+  const { V, resistanceOhm } = solution;
+  const viaOhm = net.viaLinks.reduce((sum, [p, q, g]) => sum + g * (V[p] - V[q]) ** 2, 0) * resistanceOhm ** 2;
   const cells = cellCurrentElements(net, solution, { currentA, edgeWeighting });
   const { elements, blockCells } = aggregateElements(net, cells, elementTarget);
   const t3 = nowMs(); onProgress(0.7);
   const inductanceH = computeInductance ? neumannInductanceH(net, cells, { currentA, onProgress: (f) => onProgress(0.7 + 0.3 * f) }) : NaN;
   const t4 = nowMs();
   return {
-    net, solution, cells, elements, blockCells, inductanceH, resistanceOhm: solution.resistanceOhm,
+    net, solution, cells, elements, blockCells, inductanceH, resistanceOhm: solution.resistanceOhm, viaOhm,
     unknowns: net.n, cellUm: net.h, iterations: solution.iterations, residual: solution.residual,
     timingsMs: { grid: t1 - t0, solve: t2 - t1, elements: t3 - t2, inductance: t4 - t3 },
   };

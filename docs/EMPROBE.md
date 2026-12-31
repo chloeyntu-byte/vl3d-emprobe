@@ -81,7 +81,8 @@ Magnetostatic. Each winding is rasterised into thin conductive sheets (one 2-D g
 the layers); the DC current distribution between its ports is solved with conjugate gradients and a multigrid
 preconditioner; |B| is the Biot–Savart sum over the cell currents, softened by half a cell. Windings are
 solved at 1 A and combined as phasors, |B| = |Σ I·e^{jφ}·B|, so a new current or phase needs no new solution.
-L is the Neumann sum over the same currents, Rdc the resistance of the solution.
+L is the Neumann sum over the same currents, Rdc the resistance of the solution. It includes the vias: each cut has
+the resistance the technology table gives one cut. The panel shows their part, its tooltip which values are assumed.
 
 The field is computed and shown only around the windings: each winding's box grown by k times its size
 (*Region*, 0.5–2). Boxes that overlap share one region; distant ones are independent, and nothing is shown

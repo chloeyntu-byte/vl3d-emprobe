@@ -14,14 +14,16 @@ export function mergeTechnology(stack, tech) {
     const row = table.get(upper(layer.name));
     const sigma = Number(row?.conductivitySPerM);
     const zBottomUm = height(row?.zBottomUm, layer.zBottomUm); const zTopUm = height(row?.zTopUm, layer.zTopUm);
+    const cutOhm = Number(row?.resistancePerCutOhm);
     // A role given in the Technology window counts, also for a layer the importer did not know.
     const role = row?.role && row.role !== 'other' ? { semantic: row.role, lowerLayer: row.lowerLayer || layer.lowerLayer, upperLayer: row.upperLayer || layer.upperLayer } : {};
     return {
+      cutFrom: cutOhm > 0 ? row.sources?.resistancePerCutOhm : undefined,
       ...layer, ...role, zBottomUm, zTopUm, thicknessUm: zTopUm - zBottomUm > 0 ? zTopUm - zBottomUm : Number(row?.thicknessUm) || layer.thicknessUm,
       drawnBottomUm: Number(layer.zBottomUm), drawnTopUm: Number(layer.zTopUm),
       approximate: row?.sources?.thicknessUm ? row.sources.thicknessUm === 'assumed' : !!layer.approximate,
       thick: row?.thickClass === 'thick', sigmaFrom: sigma > 0 ? row.sources?.conductivitySPerM || row.materialSource : undefined,
-      electrical: { ...(layer.electrical || {}), ...(sigma > 0 ? { conductivitySPerM: sigma } : {}) },
+      electrical: { ...(layer.electrical || {}), ...(sigma > 0 ? { conductivitySPerM: sigma } : {}), ...(cutOhm > 0 ? { resistancePerCutOhm: cutOhm } : {}) },
     };
   });
 }

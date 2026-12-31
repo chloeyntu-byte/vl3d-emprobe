@@ -2,7 +2,7 @@
 // computed (in the worker) and what each view shows. The panel only reads this
 // object and calls its setters.
 import {
-  combineMagnitude, fieldAt, fieldRegions, layerConductivity, pointInRings, ringArea, skinDepthUm,
+  combineMagnitude, fieldAt, fieldRegions, isViaLayer, layerConductivity, pointInRings, ringArea, skinDepthUm,
 } from './core/em-core.js';
 import { keepOutCsv, keepOutJson, openAtFirst, openRows, packLayout, resolveThresholdT, rowShapes } from './core/keepout.js';
 import { composeCloud, MAX_POINTS, PREVIEW_POINTS } from './core/cloud.js';
@@ -477,6 +477,13 @@ export class Session {
   }
 
   // ---- drive ---------------------------------------------------------------------------------------------------
+
+  // The via layers of a winding with the resistance of one cut.
+  cutsOf(coil) {
+    const used = new Set(this.api.layout.shapes({ indices: coil.shapeIndices }).map((s) => upper(s.layer)));
+    return this.layers().filter((l) => used.has(upper(l.name)) && isViaLayer(l) && l.electrical.resistancePerCutOhm > 0)
+      .map((l) => ({ name: l.name, ohm: l.electrical.resistancePerCutOhm, assumed: l.cutFrom === 'default' || l.cutFrom === 'assumed' }));
+  }
 
   // Ports and taps of a winding, as the engine found them.
   portChoices(coil) { return [...(coil.simulatedPorts || []), ...coil.ports, ...(coil.extraPins || [])]; }

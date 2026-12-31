@@ -163,9 +163,18 @@ try {
   }
   assert.equal(state.coils.length, 1);
   assert.deepEqual([...state.coils[0].ports].sort(), ['P1', 'P2']);
-  const { inductanceH, resistanceOhm } = state.coils[0].summary;
+  const { inductanceH, resistanceOhm, viaOhm } = state.coils[0].summary;
   assert.ok(inductanceH > 0.4e-9 && inductanceH < 0.52e-9, `L ${inductanceH}`);
-  assert.ok(resistanceOhm > 1.4 && resistanceOhm < 1.65, `R ${resistanceOhm}`);
+  // 1.51 ohm of metal and two of the four cuts (the others miss the spiral), 2 ohm each in the viewer's table
+  assert.ok(Math.abs(viaOhm - 1) < 0.02 && resistanceOhm > 2.4 && resistanceOhm < 2.65, `R ${resistanceOhm}, vias ${viaOhm}`);
+  {
+    const line = page.locator('#emprDevices .sub').first(); assert.ok((await line.innerText()).includes('(vias 1.00)'), await line.innerText());
+    assert.ok((await line.getAttribute('title')).includes('V5 2 Ω per cut (assumed)'), await line.getAttribute('title'));
+    await page.evaluate(() => window.VL3D.tech.set({ layers: { V5: { resistancePerCutOhm: 0.5 } } }));
+    await page.waitForFunction(() => Math.abs((window.VL3D.extensions.get('emprobe').state().coils?.[0]?.summary?.viaOhm ?? 0) - 0.25) < 0.01, null, { timeout: 60000 }); await idle();
+    assert.ok((await line.getAttribute('title')).includes('V5 0.5 Ω per cut.'), await line.getAttribute('title'));
+    await page.evaluate(() => window.VL3D.tech.reset()); await page.waitForFunction((r) => Math.abs((window.VL3D.extensions.get('emprobe').state().coils?.[0]?.summary?.resistanceOhm ?? 0) - r) < 1e-6, resistanceOhm, { timeout: 60000 }); state = await idle();
+  }
   assert.equal(await page.locator('#emprDrive [data-source]').getAttribute('data-source'), 'default');
   evidence.octagon = { L_nH: inductanceH * 1e9, R_ohm: resistanceOhm, peakT: state.peakT, timings: state.timings };
 
@@ -414,9 +423,9 @@ try {
     await page.evaluate(() => window.VL3D.tech.reset()); const thin = await idle();
     await page.evaluate(() => window.VL3D.tech.set({ layers: { M6: { thicknessUm: 3.6 } } }));
     await page.waitForFunction((r) => { const c = window.VL3D.extensions.get('emprobe').state().coils?.[0]?.summary; return c && Math.abs(c.resistanceOhm - r) > 0.1; }, thin.coils[0].summary.resistanceOhm, { timeout: 60000 });
-    const thickState = await idle(); const m6 = (s) => s.skin.find((r) => r.layer === 'M6'); evidence.thickness = { before: thin.coils[0].summary, after: thickState.coils[0].summary, skin: m6(thickState) };
+    const metal = ({ coils: [{ summary }] }) => summary.resistanceOhm - summary.viaOhm; const thickState = await idle(); const m6 = (s) => s.skin.find((r) => r.layer === 'M6'); evidence.thickness = { before: thin.coils[0].summary, after: thickState.coils[0].summary, skin: m6(thickState) };
     assert.equal(+m6(thickState).thicknessUm.toFixed(3), 3.6); assert.ok(m6(thickState).heightShare < m6(thin).heightShare && m6(thickState).racOverRdc > m6(thin).racOverRdc);
-    assert.ok(thickState.coils[0].summary.resistanceOhm < 0.6 * thin.coils[0].summary.resistanceOhm && Math.abs(thickState.coils[0].summary.inductanceH / thin.coils[0].summary.inductanceH - 1) > 1e-4);
+    assert.ok(metal(thickState) < 0.6 * metal(thin) && Math.abs(thickState.coils[0].summary.inductanceH / thin.coils[0].summary.inductanceH - 1) > 1e-4);
     // The viewer draws the new heights: core, outline, cloud and field region sit on them, none on the old ones (the height table of the field rounds the edge of the stack by a few tenths of a µm).
     await page.waitForFunction(() => Math.abs(window.VL3D.stack.layers().find((l) => l.name === 'M6').zTopUm - 8.6) < 1e-6, null, { timeout: 30000 }); await page.waitForTimeout(1000);
     const top = (name) => em((h, wanted) => {
